@@ -234,7 +234,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         key: ValueKey('loading'),
         child: CircularProgressIndicator(color: Colors.white),
       ),
-      LoadState.error => _ErrorView(
+      LoadState.error => ErrorView(
         key: const ValueKey('error'),
         message: _error,
         onRetry: _load,
@@ -629,8 +629,9 @@ class Rating extends StatelessWidget {
 }
 
 /// Offline / timeout / server error, with a button that retries the request.
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({super.key, required this.message, required this.onRetry});
+/// Offline / failed-request card with a Retry button (Catalog and deep links).
+class ErrorView extends StatelessWidget {
+  const ErrorView({super.key, required this.message, required this.onRetry});
 
   final String message;
   final VoidCallback onRetry;

@@ -29,27 +29,49 @@ class ProductService {
   ///
   /// Throws [ApiException] for 404, 500, other status codes, timeouts,
   /// no connection (e.g. Airplane mode) and malformed JSON.
-  Future<List<Product>> fetchProducts() async {
-    try {
-      final response = await _client.get(productsUri).timeout(timeout);
+  Future<List<Product>> fetchProducts() => _guard(() async {
+    final decoded = await _getJson(productsUri);
+    if (decoded is! List) {
+      throw const ApiException('Unexpected response from the server.');
+    }
+    return decoded
+        .whereType<Map<String, dynamic>>()
+        .map(Product.fromJson)
+        .toList();
+  });
 
-      switch (response.statusCode) {
-        case 200:
-          final decoded = jsonDecode(response.body);
-          if (decoded is! List) {
-            throw const ApiException('Unexpected response from the server.');
-          }
-          return decoded
-              .whereType<Map<String, dynamic>>()
-              .map(Product.fromJson)
-              .toList();
-        case 404:
-          throw const ApiException('Products not found (404).');
-        case 500:
-          throw const ApiException('Server error (500). Please try later.');
-        default:
-          throw ApiException('Request failed (${response.statusCode}).');
-      }
+  /// `GET /products/{id}`, used when a deep link opens one product.
+  ///
+  /// The Fake Store API answers an unknown id with 200 and an empty body,
+  /// so that case is reported as "not found" too.
+  Future<Product> fetchProduct(int id) => _guard(() async {
+    final decoded = await _getJson(productsUri.replace(path: '/products/$id'));
+    if (decoded is! Map<String, dynamic>) {
+      throw ApiException('Product #$id was not found.');
+    }
+    return Product.fromJson(decoded);
+  });
+
+  /// Sends the GET and decodes the JSON body (null for an empty body).
+  Future<Object?> _getJson(Uri uri) async {
+    final response = await _client.get(uri).timeout(timeout);
+    switch (response.statusCode) {
+      case 200:
+        return response.body.trim().isEmpty ? null : jsonDecode(response.body);
+      case 404:
+        throw const ApiException('Products not found (404).');
+      case 500:
+        throw const ApiException('Server error (500). Please try later.');
+      default:
+        throw ApiException('Request failed (${response.statusCode}).');
+    }
+  }
+
+  /// Turns network and parsing failures into an [ApiException] with a
+  /// message the UI can show.
+  Future<T> _guard<T>(Future<T> Function() request) async {
+    try {
+      return await request();
     } on TimeoutException {
       throw const ApiException(
         'The connection timed out after 10 seconds. Check your internet.',

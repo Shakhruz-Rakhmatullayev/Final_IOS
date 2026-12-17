@@ -32,6 +32,7 @@ Demo account: `student@narxoz.kz` / `123456`
 | Cart / notes / habits cached to disk | `CartBloc.onChange` → `jsonEncode` (`cart_items`); notes (`notes_vault_items`); habits (`habits_list`) |
 | Kill App & Restart | Theme, cart, habits, notes, diary and login session all come back after a force-quit |
 | **Bonus:** `flutter_secure_storage` | `SessionStorage`: the login session lives in the Keychain/KeyStore, so a signed-in user skips Login |
+| **Bonus:** Deep linking | `narxoz://store/product/{id}` opens that product (`CFBundleURLTypes` in `Info.plist`, `intent-filter` in `AndroidManifest.xml`, `onGenerateRoute` in `main.dart`, `utils/deep_link.dart`) |
 | **Bonus:** Search with debounce | Catalog search filters 400 ms after the last keystroke (`Timer`, `kSearchDebounce`) |
 | **Bonus:** App icon and splash | `flutter_launcher_icons` + `flutter_native_splash` from `assets/icon/` |
 
@@ -42,7 +43,7 @@ Demo account: `student@narxoz.kz` / `123456`
 - **Habits**: a date strip, a summary card with a progress ring and the habit list. Mark habits done (streaks update), add habits with a custom icon, color and time, or remove them. Habits are saved to disk.
 - **Statistics**: workout charts for calories and duration, plus a habit-consistency heatmap.
 - **Catalog**: live products from the [Fake Store API](https://fakestoreapi.com/products) as a list or 2-column grid, with real-time search. It shows a spinner while loading and an offline screen with **Retry Connection** if the request fails (no internet, timeout, 404 or 500). Pull down to refresh, swipe left to delete (with Undo), and tap "Add to Cart". The cart button shows a live item-count badge.
-- **Product details**: a Hero image transition, a swipeable photo carousel with a page counter and dots, the rating, the description and a sticky "Add to Cart" button. Share shows the product link `narxoz://store/product/{id}`.
+- **Product details**: a Hero image transition, a swipeable photo carousel with a page counter and dots, the rating, the description and a sticky "Add to Cart" button. Share shows the product's deep link `narxoz://store/product/{id}`, and opening that link (even when the app is closed) goes straight to the product.
 - **Cart**: −/+ quantity buttons, remove, the total price, **Order** and **Clear All**. It is saved to disk, so it survives a restart.
 - **Profile**: personal metrics and settings (reminder time, sound, notifications, appearance, experience level, caution areas), all saved with `shared_preferences`.
 - **Notes & Settings Vault** (Profile → Notes & Settings Vault): a dark-mode switch, a username field and a notes list stored as JSON.
@@ -89,6 +90,14 @@ cd Final_IOS
 flutter pub get
 flutter run
 ```
+
+Try the deep link on a running iOS Simulator:
+
+```bash
+xcrun simctl openurl booted "narxoz://store/product/3"
+```
+
+On Android: `adb shell am start -a android.intent.action.VIEW -d "narxoz://store/product/3"`
 
 Run the tests:
 

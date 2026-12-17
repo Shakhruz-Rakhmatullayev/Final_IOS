@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'bloc/auth/auth_cubit.dart';
 import 'bloc/cart/cart_bloc.dart';
 import 'bloc/diary/diary_cubit.dart';
+import 'screens/deep_link_product_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'services/location_service.dart';
@@ -14,6 +15,7 @@ import 'services/product_service.dart';
 import 'services/session_storage.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
+import 'utils/deep_link.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -112,6 +114,16 @@ class HabitflowApp extends StatelessWidget {
               home: requireLogin && savedEmail == null
                   ? const LoginScreen()
                   : const AppShell(),
+              // Deep links: iOS/Android pass narxoz://store/product/{id} to
+              // the Navigator as a route name, and this opens that product.
+              onGenerateRoute: (settings) {
+                final id = productIdFromLink(settings.name);
+                if (id == null) return null;
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) => DeepLinkProductScreen(productId: id),
+                );
+              },
             ),
           ),
         ),
