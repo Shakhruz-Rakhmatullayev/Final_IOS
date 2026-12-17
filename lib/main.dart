@@ -81,7 +81,7 @@ class HabitflowApp extends StatelessWidget {
         child: MultiBlocProvider(
           providers: [
             BlocProvider(create: (_) => authCubit ?? AuthCubit()),
-            BlocProvider(create: (_) => CartBloc()),
+            BlocProvider(create: (_) => CartBloc(prefs: prefs)),
             BlocProvider(create: (_) => DiaryCubit(prefs: prefs)),
           ],
           child: ListenableBuilder(

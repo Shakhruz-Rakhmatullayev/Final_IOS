@@ -10,6 +10,7 @@ import 'package:habitflow/services/product_service.dart';
 import 'package:habitflow/state/app_state.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 final fixture = [
   {
@@ -119,6 +120,30 @@ void main() {
       await pumpEventQueue();
       expect(bloc.state, CartState());
       expect(bloc.state.count, 0);
+    });
+
+    test('cart survives a cold restart (Kill App & Restart)', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final first = CartBloc(prefs: prefs)
+        ..add(AddProductEvent(a))
+        ..add(AddProductEvent(a))
+        ..add(AddProductEvent(b));
+      await pumpEventQueue();
+      await first.close();
+
+      // A brand-new bloc, as after a force-quit, reads the cart from disk.
+      final second = CartBloc(prefs: prefs);
+      expect(second.state.count, 3);
+      expect(second.state.items.first.product, a);
+      expect(second.state.totalPrice, 220.5);
+    });
+
+    test('a corrupt saved cart starts empty instead of crashing', () async {
+      SharedPreferences.setMockInitialValues({kCartKey: 'not json'});
+      final prefs = await SharedPreferences.getInstance();
+      expect(CartBloc(prefs: prefs).state.isEmpty, isTrue);
     });
 
     test('states are immutable', () {

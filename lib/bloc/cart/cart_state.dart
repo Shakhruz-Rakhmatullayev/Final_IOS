@@ -13,6 +13,16 @@ class CartItem extends Equatable {
   CartItem copyWith({int? quantity}) =>
       CartItem(product: product, quantity: quantity ?? this.quantity);
 
+  Map<String, dynamic> toJson() => {
+    'product': product.toJson(),
+    'quantity': quantity,
+  };
+
+  factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
+    product: Product.fromJson(json['product'] as Map<String, dynamic>),
+    quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+  );
+
   @override
   List<Object?> get props => [product, quantity];
 }

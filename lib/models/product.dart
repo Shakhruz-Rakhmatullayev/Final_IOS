@@ -57,6 +57,18 @@ class Product extends Equatable {
     );
   }
 
+  /// The reverse of [Product.fromJson], in the same API shape, so a cached
+  /// cart can be read back with the same factory.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'price': price,
+    'description': description,
+    'category': category,
+    'image': imageUrl,
+    'rating': {'rate': rating, 'count': reviewCount},
+  };
+
   /// Two products are equal when their fields are equal (value equality),
   /// so CartBloc can compare states without comparing object identity.
   @override
