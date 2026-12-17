@@ -1,80 +1,91 @@
 # HabitFlow
 
-HabitFlow is a Flutter app for tracking habits and fitness. It has a glass-style interface, light and dark themes, and five screens in a floating bottom navigation bar.
+**Final project for Mobile Development (RMPFlutter 3301): Variant 0 capstone.**
+
+HabitFlow is a Flutter app for habits and fitness with a built-in store. It has a glass-style interface, light and dark themes, a live REST catalog, a shopping cart shared across screens through BLoC, and offline storage that survives a force-quit.
+
+<p>
+  <img src="docs/screenshots/login.png" width="160" alt="Login">
+  <img src="docs/screenshots/home.png" width="160" alt="Home">
+  <img src="docs/screenshots/catalog.png" width="160" alt="Catalog">
+  <img src="docs/screenshots/cart.png" width="160" alt="Cart">
+  <img src="docs/screenshots/error.png" width="160" alt="Offline error with Retry">
+  <img src="docs/screenshots/splash.png" width="160" alt="Splash screen">
+</p>
+
+Demo account: `student@narxoz.kz` / `123456`
+
+## Rubric map
+
+| Requirement | Where it is |
+| --- | --- |
+| Folder separation | `lib/models`, `lib/bloc` + `lib/state` (state layer), `lib/screens`, `lib/widgets`, `lib/services` |
+| 3+ connected screens | Login → Shell (Home, Habits, Statistics, Catalog, Profile) → Product details → Cart, Vault, Photo Diary |
+| Hero, PageView carousel, Pull-to-Refresh | `catalog_screen.dart` (`Hero`, `RefreshIndicator`), `product_detail_screen.dart` (`PageView.builder`) |
+| Centralized store | `CartBloc`, `AuthCubit`, `DiaryCubit` in a `MultiBlocProvider` above `MaterialApp` (`main.dart`) |
+| Multi-screen sync | Add to Cart on Details or Catalog updates the cart badge (`CartBadgeButton`) at once |
+| `watch` in build, `read` in handlers | `BlocBuilder` / `BlocSelector` / `context.watch` in `build`; `context.read<CartBloc>().add(...)` in `onTap` |
+| Live REST API | `ProductService.fetchProducts()`: `GET https://fakestoreapi.com/products` with a 10 s timeout |
+| Type-safe `fromJson` | `Product.fromJson`: `(json['price'] as num?)?.toDouble()` |
+| Loading → Success → Error + Retry | `LoadState` enum and `_ErrorView` in `catalog_screen.dart` |
+| Theme loaded before `runApp()` | `main()` awaits `SharedPreferences` first; `AppState._loadSettings()` reads the theme |
+| Cart / notes / habits cached to disk | `CartBloc.onChange` → `jsonEncode` (`cart_items`); notes (`notes_vault_items`); habits (`habits_list`) |
+| Kill App & Restart | Theme, cart, habits, notes, diary and login session all come back after a force-quit |
+| **Bonus:** `flutter_secure_storage` | `SessionStorage`: the login session lives in the Keychain/KeyStore, so a signed-in user skips Login |
+| **Bonus:** Search with debounce | Catalog search filters 400 ms after the last keystroke (`Timer`, `kSearchDebounce`) |
+| **Bonus:** App icon and splash | `flutter_launcher_icons` + `flutter_native_splash` from `assets/icon/` |
 
 ## Features
 
-- **Login (LW12)**: the app opens on a login screen. `AuthCubit` checks the email and password (demo account `student@narxoz.kz` / `123456`). A `BlocConsumer` shows a spinner in place of the Login button while it checks, a red floating SnackBar on an error, and opens the Catalog on success.
-- **Home**: a greeting, a search bar, today's stats (steps, calories burnt and more) with progress indicators, quick-toggle chips for today's habits, and a featured workout card.
-- **Habits**: a scrollable date strip, a summary card with a progress ring, and the habit list. You can mark habits done, which updates their streaks, add new habits with a custom icon, color and time of day, or remove them.
-- **Statistics**: recent workout charts for calories and duration, plus a habit-consistency heatmap.
-- **Catalog**: live products from the [Fake Store API](https://fakestoreapi.com/products), shown as a list feed or a 2-column grid. While loading it shows a spinner; if the request fails (no internet, timeout, 404 or 500) it shows an offline screen with a **Retry Connection** button that reloads without restarting the app. Pull down to refresh, swipe left to delete an item (with Undo), and tap "Add to Cart" to toggle a product in the cart. The cart button in the header shows a live item-count badge.
-- **Product details**: tapping a product opens its detail screen with a Hero image transition, a swipeable photo carousel with a page counter (1 / 3) and animated dots, a category badge, the rating and reviews, the full description, and a sticky "Add to Cart" button. The share button opens a sheet with the product's deep link (`narxoz://store/product/{id}`) and a copy button.
-- **Cart**: the selected products with −/+ buttons to change how many pieces you want and a remove button on each, the total price, an "Order" button that places the order, and a "Clear All" link. The cart is a `CartBloc` shared by the Catalog, Details and Cart screens, so changes on any screen show up on the others right away.
-- **Profile**: personal metrics (age, height, weight) and an editable profile. Settings cover reminder time, sound, notifications, appearance (system, light or dark), experience level, caution areas and units.
-- **Notes & Settings Vault** (Profile → Notes & Settings Vault): a dark-mode switch (`app_theme_dark_mode`), a username field with a Save button (`user_display_name`, falls back to "Guest User"), and a notes list you can add to, check off and delete. The notes are stored as one JSON string (`notes_vault_items`) through `NoteItem.toJson()` / `NoteItem.fromJson()`. Everything is loaded in `main()` before `runApp()`, so the app opens in the saved theme without a white flash, and notes are still there after the app is force-quit.
-- **Geotagged Photo Diary (LW13)** (Profile → Geotagged Photo Diary): take a photo or pick one from the gallery, and the app tags it with the current GPS fix (latitude, longitude, altitude, accuracy and time). Add a caption and save it to an offline diary feed with thumbnails. Entries survive a restart.
-- **Saved settings**: the theme, sound, notification, experience, reminder and caution-area settings are stored with `shared_preferences`, so they stay the same between launches.
+- **Login**: `AuthCubit` checks the email and password. A `BlocConsumer` shows a spinner on the button while it checks, a red floating SnackBar on an error, and opens the Catalog on success. The session is stored in secure storage; **Log out** on the Profile screen clears it.
+- **Home**: a greeting, today's stats with progress rings, quick-toggle chips for today's habits, and a featured workout card.
+- **Habits**: a date strip, a summary card with a progress ring and the habit list. Mark habits done (streaks update), add habits with a custom icon, color and time, or remove them. Habits are saved to disk.
+- **Statistics**: workout charts for calories and duration, plus a habit-consistency heatmap.
+- **Catalog**: live products from the [Fake Store API](https://fakestoreapi.com/products) as a list or 2-column grid, with real-time search. It shows a spinner while loading and an offline screen with **Retry Connection** if the request fails (no internet, timeout, 404 or 500). Pull down to refresh, swipe left to delete (with Undo), and tap "Add to Cart". The cart button shows a live item-count badge.
+- **Product details**: a Hero image transition, a swipeable photo carousel with a page counter and dots, the rating, the description and a sticky "Add to Cart" button. Share shows the product link `narxoz://store/product/{id}`.
+- **Cart**: −/+ quantity buttons, remove, the total price, **Order** and **Clear All**. It is saved to disk, so it survives a restart.
+- **Profile**: personal metrics and settings (reminder time, sound, notifications, appearance, experience level, caution areas), all saved with `shared_preferences`.
+- **Notes & Settings Vault** (Profile → Notes & Settings Vault): a dark-mode switch, a username field and a notes list stored as JSON.
+- **Geotagged Photo Diary** (Profile → Geotagged Photo Diary): take or pick a photo, tag it with the current GPS fix, add a caption and save it to an offline feed.
 
 ## Tech stack
 
 - Flutter (Dart SDK `^3.13.2`)
-- State management with `ChangeNotifier` and an `InheritedNotifier` scope (`AppScope`)
-- [`flutter_bloc`](https://pub.dev/packages/flutter_bloc) and [`equatable`](https://pub.dev/packages/equatable): `AuthCubit` and the event-driven `CartBloc` are supplied by a `MultiBlocProvider` above `MaterialApp`; `ProductService` comes from a `RepositoryProvider`
-- [`http`](https://pub.dev/packages/http) for the REST API: `ProductService` sends `GET /products` with a 10-second timeout and turns network and HTTP errors into readable messages
-- [`shared_preferences`](https://pub.dev/packages/shared_preferences) for storage
+- [`flutter_bloc`](https://pub.dev/packages/flutter_bloc) + [`equatable`](https://pub.dev/packages/equatable) for app state (`CartBloc`, `AuthCubit`, `DiaryCubit`); a `ChangeNotifier` (`AppState`, through `AppScope`) for settings and habits
+- [`http`](https://pub.dev/packages/http) for the REST API
+- [`shared_preferences`](https://pub.dev/packages/shared_preferences) for offline storage and [`flutter_secure_storage`](https://pub.dev/packages/flutter_secure_storage) for the login session
 - [`image_picker`](https://pub.dev/packages/image_picker), [`geolocator`](https://pub.dev/packages/geolocator), [`permission_handler`](https://pub.dev/packages/permission_handler) and [`path_provider`](https://pub.dev/packages/path_provider) for the Photo Diary
-- Custom painters for the progress rings, pill bar charts and wave graphics
+- [`flutter_launcher_icons`](https://pub.dev/packages/flutter_launcher_icons) and [`flutter_native_splash`](https://pub.dev/packages/flutter_native_splash) (dev) for the icon and splash
+- Custom painters for the progress rings, bar charts and wave graphics
 
 ## Project structure
 
 ```
 lib/
-├── main.dart                # App entry point, theme setup
-├── bloc/
-│   ├── auth/                # AuthCubit + AuthState (Initial/Loading/Success/Error)
-│   ├── diary/               # DiaryCubit: offline photo diary (SharedPreferences)
-│   └── cart/                # CartBloc, CartEvent, CartState + CartItem
-├── data/sample_data.dart    # Demo stats and workout data
-├── models/
-│   ├── diary_entry.dart     # DiaryEntry + GeoFix with toJson / fromJson
-│   ├── note_item.dart       # NoteItem with toJson / fromJson (Vault)
-│   └── product.dart         # Product model with type-safe fromJson
-├── services/
-│   ├── location_service.dart # Geolocator: GPS checks, permission, position
-│   ├── media_service.dart   # image_picker + camera permission + file copy
-│   └── product_service.dart # HTTP fetch, timeout and error handling
-├── state/
-│   └── app_state.dart       # Habit model and AppState (ChangeNotifier)
-├── screens/
-│   ├── login_screen.dart    # LW12 login with BlocConsumer
-│   ├── shell.dart           # App shell + floating nav bar
-│   ├── home_screen.dart
-│   ├── habits_screen.dart
-│   ├── statistic_screen.dart
-│   ├── catalog_screen.dart  # Loading / feed / error states
-│   ├── product_detail_screen.dart # Hero, photo carousel, Add to Cart
-│   ├── cart_screen.dart     # Cart view + cart badge button
-│   ├── photo_diary_screen.dart # LW13 Geotagged Photo Diary
-│   ├── profile_screen.dart
-│   └── vault_screen.dart    # LW11 Notes & Settings Vault
-├── theme/app_theme.dart     # Colors, text styles, light/dark themes
-├── utils/format.dart        # Formatting helpers
-└── widgets/
-    ├── charts.dart          # ProgressRing, PillBarChart, WavePainter
-    ├── glass.dart           # Glass cards, buttons, background, headers
-    ├── product_image.dart   # Network product photo tile
-    ├── share_sheet.dart     # Deep-link share sheet
-    └── sheet.dart           # Bottom sheets
+├── main.dart                 # Loads prefs + secure session, then runApp()
+├── bloc/                     # State layer (BLoC)
+│   ├── auth/                 # AuthCubit + AuthState (Initial/Loading/Success/Error)
+│   ├── cart/                 # CartBloc, CartEvent, CartState + CartItem (saved to disk)
+│   └── diary/                # DiaryCubit: offline photo diary
+├── state/app_state.dart      # AppState (ChangeNotifier): settings, habits, notes
+├── models/                   # Product, NoteItem, DiaryEntry (toJson / fromJson)
+├── services/                 # ProductService (HTTP), SessionStorage (Keychain),
+│                             # LocationService (GPS), MediaService (camera/gallery)
+├── screens/                  # Login, Shell, Home, Habits, Statistics, Catalog,
+│                             # Product details, Cart, Profile, Vault, Photo Diary
+├── widgets/                  # Glass UI, charts, product image, sheets
+├── data/sample_data.dart     # Demo stats and workout data
+├── theme/app_theme.dart      # Colors, text styles, light/dark themes
+└── utils/format.dart         # Formatting helpers
 ```
 
 ## Getting started
 
-Prerequisites: the [Flutter SDK](https://docs.flutter.dev/get-started/install), plus Xcode for iOS/macOS or Android Studio for Android.
+Prerequisites: the [Flutter SDK](https://docs.flutter.dev/get-started/install), plus Xcode for iOS or Android Studio for Android.
 
 ```bash
-git clone https://github.com/Shakhruz-Rakhmatullayev/lab_11.git
-cd lab_11
+git clone https://github.com/Shakhruz-Rakhmatullayev/Final_IOS.git
+cd Final_IOS
 flutter pub get
 flutter run
 ```
@@ -85,11 +96,15 @@ Run the tests:
 flutter test
 ```
 
-## Platforms
+To regenerate the icon and splash after changing `assets/icon/`:
 
-iOS, Android, macOS and Web.
+```bash
+dart run flutter_launcher_icons && dart run flutter_native_splash:create
+```
 
-## LW12: BLoC & Cubit
+## Implementation notes
+
+### State management: BLoC & Cubit
 
 | Part | Where |
 | --- | --- |
@@ -106,7 +121,7 @@ iOS, Android, macOS and Web.
 
 **Why Equatable.** BLoC does not emit a new state that is `==` to the current one. Without Equatable, `==` compares object identity, so two `AuthError('x')` objects would count as different and every emit would rebuild. With `props`, states that hold the same data are equal. That skips useless rebuilds, lets `buildWhen` compare old and new values, and makes tests like `expect(state, const AuthLoading())` work. This is also why `login()` always emits `AuthLoading` first: two identical errors in a row would otherwise be deduplicated and the second SnackBar would never show.
 
-## LW13: Geotagged Photo Diary
+### Geotagged Photo Diary
 
 | Part | Where |
 | --- | --- |
