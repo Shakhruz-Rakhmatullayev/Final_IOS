@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -13,6 +15,9 @@ import 'product_detail_screen.dart';
 
 /// Always scrollable so pull-to-refresh works even with few (or no) items.
 const _physics = AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics());
+
+/// How long typing must pause before the search filter runs.
+const kSearchDebounce = Duration(milliseconds: 400);
 
 /// The three production UI states of the catalog.
 enum LoadState { loading, success, error }
@@ -32,11 +37,47 @@ class _CatalogScreenState extends State<CatalogScreen> {
   String _error = '';
   bool _grid = false;
 
+  /// Real-time search: the filter runs [kSearchDebounce] after the last
+  /// keystroke instead of on every letter.
+  final _search = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+
   @override
   void initState() {
     super.initState();
     _load();
   }
+
+  @override
+  void dispose() {
+    _debounce?.cancel(); // no setState after the screen is gone
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(kSearchDebounce, () {
+      if (mounted) setState(() => _query = text.trim().toLowerCase());
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  /// Products whose title or category contains the search text.
+  List<Product> get _visible => _query.isEmpty
+      ? _products
+      : [
+          for (final p in _products)
+            if (p.title.toLowerCase().contains(_query) ||
+                p.category.toLowerCase().contains(_query))
+              p,
+        ];
 
   /// Fetches the catalog. [showSpinner] is false for pull-to-refresh, because
   /// the RefreshIndicator already shows its own spinner over the old list.
@@ -128,6 +169,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (_products.isEmpty) {
       return _EmptyCatalog(key: const ValueKey('empty'), onReload: _load);
     }
+    final products = _visible;
+    if (products.isEmpty) {
+      return ListView(
+        key: const ValueKey('noMatches'),
+        physics: _physics,
+        padding: const EdgeInsets.fromLTRB(20, 40, 20, 130),
+        children: [
+          Text(
+            'No products match "$_query".',
+            textAlign: TextAlign.center,
+            style: AppText.caption.copyWith(fontSize: 14),
+          ),
+        ],
+      );
+    }
     if (_grid) {
       return GridView.builder(
         key: const ValueKey('grid'),
@@ -139,13 +195,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
           crossAxisSpacing: 12,
           childAspectRatio: 0.66,
         ),
-        itemCount: _products.length,
+        itemCount: products.length,
         itemBuilder: (_, i) => _dismissible(
-          _products[i],
+          products[i],
           radius: 26,
           child: _ProductCard(
-            product: _products[i],
-            onTap: () => _open(_products[i]),
+            product: products[i],
+            onTap: () => _open(products[i]),
           ),
         ),
       );
@@ -154,18 +210,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
       key: const ValueKey('list'),
       physics: _physics,
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 130),
-      itemCount: _products.length,
+      itemCount: products.length,
       separatorBuilder: (_, _) => Divider(
         height: 1,
         thickness: 0.5,
         color: Colors.white.withValues(alpha: 0.25),
       ),
       itemBuilder: (_, i) => _dismissible(
-        _products[i],
+        products[i],
         radius: 18,
         child: _ProductRow(
-          product: _products[i],
-          onTap: () => _open(_products[i]),
+          product: products[i],
+          onTap: () => _open(products[i]),
         ),
       ),
     );
@@ -223,7 +279,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   child: SectionHeader(
                     title: _grid ? 'Grid catalog' : 'List feed',
                     action: _state == LoadState.success
-                        ? '${_products.length} items'
+                        ? '${_visible.length} items'
                         : null,
                   ),
                 ),
@@ -238,12 +294,75 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _SearchField(
+              controller: _search,
+              onChanged: _onSearchChanged,
+              onClear: _clearSearch,
+            ),
+          ),
           const SizedBox(height: 8),
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
               child: body,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({
+    required this.controller,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return Glass(
+      radius: 26,
+      opacity: 0.2,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.search_rounded, color: Colors.white),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: const Key('catalogSearch'),
+              controller: controller,
+              onChanged: onChanged,
+              textInputAction: TextInputAction.search,
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                hintText: 'Search products...',
+                hintStyle: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
+              ),
+            ),
+          ),
+          ListenableBuilder(
+            listenable: controller,
+            builder: (_, _) => controller.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    tooltip: 'Clear search',
+                    icon: const Icon(Icons.close_rounded, color: Colors.white),
+                    onPressed: onClear,
+                  ),
           ),
         ],
       ),

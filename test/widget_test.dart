@@ -243,6 +243,32 @@ void main() {
     expect(find.text('3 items'), findsOneWidget);
   });
 
+  testWidgets('search filters the catalog after a debounce', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    await openCatalog(tester);
+    expect(find.text('3 items'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('catalogSearch')), 'jack');
+    // Before the debounce runs out, the list is not filtered yet.
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text(titles.first), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.text('1 items'), findsOneWidget);
+    expect(find.text('Cotton Jacket'), findsOneWidget);
+    expect(find.text(titles.first), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('catalogSearch')), 'zzz');
+    await tester.pumpAndSettle(const Duration(milliseconds: 500));
+    expect(find.text('No products match "zzz".'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 items'), findsOneWidget);
+  });
+
   testWidgets('catalog toggles views and deletes with undo', (tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
