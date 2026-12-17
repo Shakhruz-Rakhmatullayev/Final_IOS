@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../bloc/auth/auth_cubit.dart';
 import '../bloc/diary/diary_cubit.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/sheet.dart';
+import 'login_screen.dart';
 import 'photo_diary_screen.dart';
 import 'vault_screen.dart';
 
@@ -204,7 +206,7 @@ class ProfileScreen extends StatelessWidget {
           Glass(
             radius: 28,
             opacity: 0.12,
-            onTap: () => showToast(context, 'Signed out (demo)'),
+            onTap: () => _logOut(context),
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -219,6 +221,16 @@ class ProfileScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  /// Clears the Keychain session and returns to the Login screen.
+  Future<void> _logOut(BuildContext context) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    await context.read<AuthCubit>().logout();
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+      (_) => false,
     );
   }
 

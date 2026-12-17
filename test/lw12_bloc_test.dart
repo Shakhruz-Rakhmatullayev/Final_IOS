@@ -7,6 +7,7 @@ import 'package:habitflow/bloc/cart/cart_bloc.dart';
 import 'package:habitflow/main.dart';
 import 'package:habitflow/models/product.dart';
 import 'package:habitflow/services/product_service.dart';
+import 'package:habitflow/services/session_storage.dart';
 import 'package:habitflow/state/app_state.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -30,6 +31,21 @@ final fixture = [
     'rating': {'rate': 4, 'count': 259},
   },
 ];
+
+/// In-memory stand-in for the Keychain (no platform channel in tests).
+class FakeSession extends SessionStorage {
+  String? email;
+
+  @override
+  Future<String?> readEmail() async => email;
+
+  @override
+  Future<void> saveEmail(String email) async => this.email = email;
+
+  @override
+  Future<void> clear() async => email = null;
+}
+
 final a = Product.fromJson(fixture[0]);
 final b = Product.fromJson(fixture[1]);
 
@@ -155,6 +171,35 @@ void main() {
     });
   });
 
+  group('Secure session (flutter_secure_storage)', () {
+    test('login saves the session, logout deletes it', () async {
+      final session = FakeSession();
+      final cubit = AuthCubit(delay: Duration.zero, session: session);
+      await cubit.login(kDemoEmail, kDemoPassword);
+      expect(session.email, kDemoEmail);
+
+      await cubit.logout();
+      expect(session.email, isNull);
+      expect(cubit.state, const AuthInitial());
+    });
+
+    test('a failed login saves nothing', () async {
+      final session = FakeSession();
+      await AuthCubit(
+        delay: Duration.zero,
+        session: session,
+      ).login(kDemoEmail, 'wrong-pass');
+      expect(session.email, isNull);
+    });
+
+    test('a saved session starts signed in', () {
+      expect(
+        AuthCubit(savedEmail: kDemoEmail).state,
+        const AuthSuccess(username: 'student', email: kDemoEmail),
+      );
+    });
+  });
+
   group('Login screen', () {
     setUp(() {
       final view =
@@ -171,6 +216,23 @@ void main() {
         ),
       ),
     );
+
+    testWidgets('saved session skips Login after a restart', (tester) async {
+      await tester.pumpWidget(
+        HabitflowApp(
+          state: AppState(),
+          productService: ProductService(
+            client: MockClient(
+              (_) async => http.Response(jsonEncode(fixture), 200),
+            ),
+          ),
+          sessionStorage: FakeSession()..email = kDemoEmail,
+          savedEmail: kDemoEmail,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('emailField')), findsNothing);
+    });
 
     testWidgets('wrong password: spinner, then red SnackBar', (tester) async {
       await tester.pumpWidget(loginApp());

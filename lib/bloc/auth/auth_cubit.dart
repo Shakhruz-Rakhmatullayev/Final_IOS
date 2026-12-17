@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../services/session_storage.dart';
+
 part 'auth_state.dart';
 
 /// Demo account accepted by [AuthCubit.login].
@@ -14,11 +16,26 @@ const kDemoPassword = '123456';
 ///                                     └──▶ AuthError(message)
 /// ```
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit({this.delay = const Duration(seconds: 2)})
-    : super(const AuthInitial());
+  /// [savedEmail] is the session read from secure storage in `main()`.
+  /// When it is set, the cubit starts as [AuthSuccess] (already signed in).
+  AuthCubit({
+    this.delay = const Duration(seconds: 2),
+    this._session,
+    String? savedEmail,
+  }) : super(
+         savedEmail == null
+             ? const AuthInitial()
+             : AuthSuccess(
+                 username: savedEmail.split('@').first,
+                 email: savedEmail,
+               ),
+       );
 
   /// Simulated network latency.
   final Duration delay;
+
+  /// Encrypted Keychain/KeyStore storage; null in tests.
+  final SessionStorage? _session;
 
   static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
@@ -39,6 +56,8 @@ class AuthCubit extends Cubit<AuthState> {
       emit(AuthError(error));
       return;
     }
+    await _session?.saveEmail(cleanEmail);
+    if (isClosed) return;
     emit(AuthSuccess(username: cleanEmail.split('@').first, email: cleanEmail));
   }
 
@@ -59,5 +78,9 @@ class AuthCubit extends Cubit<AuthState> {
     return null;
   }
 
-  void logout() => emit(const AuthInitial());
+  /// Deletes the saved session, so the next launch shows the Login screen.
+  Future<void> logout() async {
+    await _session?.clear();
+    if (!isClosed) emit(const AuthInitial());
+  }
 }

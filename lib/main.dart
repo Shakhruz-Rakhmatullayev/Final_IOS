@@ -11,6 +11,7 @@ import 'screens/shell.dart';
 import 'services/location_service.dart';
 import 'services/media_service.dart';
 import 'services/product_service.dart';
+import 'services/session_storage.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 
@@ -23,11 +24,17 @@ Future<void> main() async {
       statusBarBrightness: Brightness.dark,
     ),
   );
+  // Everything the first frame needs is read from disk BEFORE runApp(), so
+  // the saved theme, cart, habits and session are there on a cold start.
   final prefs = await SharedPreferences.getInstance();
+  final session = SessionStorage();
+  final savedEmail = await session.readEmail();
   runApp(
     HabitflowApp(
       state: AppState(prefs: prefs),
       prefs: prefs,
+      sessionStorage: session,
+      savedEmail: savedEmail,
     ),
   );
 }
@@ -42,6 +49,8 @@ class HabitflowApp extends StatelessWidget {
     this.prefs,
     this.locationService,
     this.mediaService,
+    this.sessionStorage,
+    this.savedEmail,
   });
 
   final AppState state;
@@ -62,6 +71,10 @@ class HabitflowApp extends StatelessWidget {
   final LocationService? locationService;
   final MediaService? mediaService;
 
+  /// Encrypted session storage and the email read from it at startup.
+  final SessionStorage? sessionStorage;
+  final String? savedEmail;
+
   @override
   Widget build(BuildContext context) {
     return AppScope(
@@ -80,7 +93,11 @@ class HabitflowApp extends StatelessWidget {
         ],
         child: MultiBlocProvider(
           providers: [
-            BlocProvider(create: (_) => authCubit ?? AuthCubit()),
+            BlocProvider(
+              create: (_) =>
+                  authCubit ??
+                  AuthCubit(session: sessionStorage, savedEmail: savedEmail),
+            ),
             BlocProvider(create: (_) => CartBloc(prefs: prefs)),
             BlocProvider(create: (_) => DiaryCubit(prefs: prefs)),
           ],
@@ -92,7 +109,9 @@ class HabitflowApp extends StatelessWidget {
               theme: AppTheme.light,
               darkTheme: AppTheme.dark,
               themeMode: state.themeMode,
-              home: requireLogin ? const LoginScreen() : const AppShell(),
+              home: requireLogin && savedEmail == null
+                  ? const LoginScreen()
+                  : const AppShell(),
             ),
           ),
         ),
