@@ -395,6 +395,35 @@ void main() {
     expect(restarted.cautionAreas, containsAll(['Lower back', 'Knees']));
   });
 
+  test('habits survive an app restart', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    final state = AppState(prefs: prefs);
+    final read = state.habits.firstWhere((h) => h.id == 'read');
+    final run = state.habits.firstWhere((h) => h.id == 'run');
+    state
+      ..toggleHabit(read) // not done -> done, streak 6 -> 7
+      ..removeHabit(run)
+      ..addHabit(
+        title: 'Stretch',
+        icon: Icons.spa_rounded,
+        color: const Color(0xFFF0782A),
+        time: 'Morning',
+      );
+
+    final restarted = AppState(prefs: prefs);
+    final readAgain = restarted.habits.firstWhere((h) => h.id == 'read');
+    expect(readAgain.done, isTrue);
+    expect(readAgain.streak, 7);
+    expect(readAgain.icon, Icons.menu_book_rounded);
+    expect(restarted.habits.any((h) => h.id == 'run'), isFalse);
+    final added = restarted.habits.last;
+    expect(added.title, 'Stretch');
+    expect(added.icon, Icons.spa_rounded);
+    expect(added.color, const Color(0xFFF0782A));
+  });
+
   group('LW11 Notes & Settings Vault', () {
     test('NoteItem survives a JSON round-trip', () {
       final notes = [

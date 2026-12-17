@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
+
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/sample_data.dart' show habitIconChoices;
 import '../models/note_item.dart';
 import '../utils/format.dart';
 
@@ -9,6 +13,7 @@ const kDarkModeKey = 'app_theme_dark_mode';
 const kDisplayNameKey = 'user_display_name';
 const kNotesKey = 'notes_vault_items';
 const kGuestName = 'Guest User';
+const kHabitsKey = 'habits_list';
 
 class Habit {
   Habit({
@@ -28,6 +33,35 @@ class Habit {
   final String time;
   int streak;
   bool done;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'icon': icon.codePoint,
+    'color': color.toARGB32(),
+    'time': time,
+    'streak': streak,
+    'done': done,
+  };
+
+  /// The icon is looked up in the const [habitIconChoices] list (not rebuilt
+  /// with `IconData(codePoint)`), so release builds can still tree-shake the
+  /// icon font.
+  factory Habit.fromJson(Map<String, dynamic> json) {
+    final code = (json['icon'] as num?)?.toInt();
+    return Habit(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? 'Habit',
+      icon: habitIconChoices.firstWhere(
+        (i) => i.codePoint == code,
+        orElse: () => Icons.check_circle_rounded,
+      ),
+      color: Color((json['color'] as num?)?.toInt() ?? 0xFF3C8D7E),
+      time: json['time'] as String? ?? 'Morning',
+      streak: (json['streak'] as num?)?.toInt() ?? 0,
+      done: json['done'] as bool? ?? false,
+    );
+  }
 }
 
 class AppState extends ChangeNotifier {
@@ -135,6 +169,20 @@ class AppState extends ChangeNotifier {
     if (minutes != null) {
       reminder = TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
     }
+    final savedHabits = p.getString(kHabitsKey);
+    if (savedHabits != null) {
+      try {
+        final list = (jsonDecode(savedHabits) as List)
+            .whereType<Map<String, dynamic>>()
+            .map(Habit.fromJson)
+            .toList();
+        habits
+          ..clear()
+          ..addAll(list);
+      } on Object {
+        // Corrupt data: keep the default habits instead of crashing.
+      }
+    }
     final areas = p.getStringList('cautionAreas');
     if (areas != null) {
       cautionAreas
@@ -151,7 +199,7 @@ class AppState extends ChangeNotifier {
   void toggleHabit(Habit h) {
     h.done = !h.done;
     h.streak = (h.streak + (h.done ? 1 : -1)).clamp(0, 99999);
-    notifyListeners();
+    _saveHabits();
   }
 
   void addHabit({
@@ -169,11 +217,20 @@ class AppState extends ChangeNotifier {
         time: time,
       ),
     );
-    notifyListeners();
+    _saveHabits();
   }
 
   void removeHabit(Habit h) {
     habits.remove(h);
+    _saveHabits();
+  }
+
+  /// Every habit change re-encodes the list and writes it to disk.
+  void _saveHabits() {
+    _prefs?.setString(
+      kHabitsKey,
+      jsonEncode([for (final h in habits) h.toJson()]),
+    );
     notifyListeners();
   }
 
